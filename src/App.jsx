@@ -5,7 +5,7 @@ import { useGSAP } from '@gsap/react';
 import { categories, products as initialProducts, store } from './data.js';
 import { apiUrl } from './api.js';
 import { money } from './utils/format.js';
-import { saved, authStorage, isAdminUser } from './utils/storage.js';
+import { saved, authStorage } from './utils/storage.js';
 import { getVariantImage } from './utils/product.js';
 import { Icon } from './components/common/Icon.jsx';
 import { Footer } from './components/Footer.jsx';
@@ -22,7 +22,6 @@ import WishlistPage from './pages/WishlistPage.jsx';
 import VerifyOrderPage from './pages/VerifyOrderPage.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 import ProfilePage from './ProfilePage.jsx';
-import AdminPage from './AdminPage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
 import FaqPage from './pages/FaqPage.jsx';
@@ -388,64 +387,6 @@ function App() {
     if (path === '/verify-order') {
       return <VerifyOrderPage navigate={navigate} setToast={setToast} />;
     }
-    if (path === '/admin') {
-      const isUserAdmin = isAdminUser(currentUser);
-
-      if (!currentUser) {
-        return (
-          <AuthPage
-            signup={false}
-            setToast={setToast}
-            navigate={navigate}
-            redirect="/admin"
-            currentUser={currentUser}
-            setCurrentUser={setCurrentUser}
-            notice="Aanur Textile Admin: Please sign in with your Admin Gmail to access the Artisan Control Center."
-          />
-        );
-      }
-
-      if (!isUserAdmin) {
-        return (
-          <div className="admin-access-denied page-pad container">
-            <div className="access-denied-card">
-              <Icon name="shield" size={48} />
-              <h2>Admin Access Required</h2>
-              <p>
-                Account <strong>{currentUser.email}</strong> is not recognized as a store administrator.
-                Please sign in with your verified Admin Gmail.
-              </p>
-              <div className="access-denied-actions">
-                <button
-                  type="button"
-                  className="button button-dark"
-                  onClick={() => {
-                    handleQuickLogout('button');
-                    navigate('/login');
-                  }}
-                >
-                  Sign In with Admin Gmail
-                </button>
-                <button type="button" className="button button-soft" onClick={() => navigate('/shop')}>
-                  Return to Storefront
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      }
-
-      return (
-        <AdminPage
-          currentUser={currentUser}
-          setCurrentUser={setCurrentUser}
-          navigate={navigate}
-          products={products}
-          setProducts={setProducts}
-          setToast={setToast}
-        />
-      );
-    }
     if (path === '/logout') {
       authStorage.clearAuth();
       if (currentUser) setCurrentUser(null);
@@ -621,23 +562,6 @@ function App() {
           >
             <Icon name={mobileSearchOpen ? 'close' : 'search'} />
           </button>
-
-          {/* Admin Dashboard Action */}
-          {(currentUser?.isAdmin || currentUser?.role === 'admin') && (
-            <button
-              className="icon-button header-admin-btn"
-              onClick={() => navigate('/admin')}
-              title="Admin Control Center"
-              aria-label="Admin Control Center"
-              style={{
-                color: '#8B1E0F',
-                background: 'rgba(139, 30, 15, 0.08)',
-                borderRadius: '50%',
-              }}
-            >
-              <Icon name="shield" size={18} />
-            </button>
-          )}
 
           {/* User Account / Profile Button */}
           <div className="header-account-wrap">
@@ -877,19 +801,6 @@ function App() {
               <Icon name="heart" size={16} style={{ marginRight: '8px' }} />
               Saved Pieces ({wishlist.length})
             </button>
-
-            {(currentUser?.isAdmin || currentUser?.role === 'admin') && (
-              <button
-                onClick={() => {
-                  setMobileOpen(false);
-                  navigate('/admin');
-                }}
-                style={{ color: '#8B1E0F', fontWeight: 600 }}
-              >
-                <Icon name="shield" size={16} style={{ marginRight: '8px' }} />
-                Artisan Admin Control Center
-              </button>
-            )}
           </div>
         </nav>
 

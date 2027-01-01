@@ -1,6 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
-import { generateAuthToken, verifyAuthToken, isAdminUser } from '../middleware/auth.js';
+import { generateAuthToken, verifyAuthToken } from '../middleware/auth.js';
 import { sendOtpEmail } from '../email.js';
 
 export const authRouter = express.Router();
@@ -65,21 +65,33 @@ authRouter.post('/api/auth/send-otp', async (req, res) => {
 
   console.log(`[Gmail OTP] 🔑 Verification code generated and dispatched to: ${cleanEmail}`);
 
-  let emailSent = false;
+  let result = { success: false };
   try {
-    const result = await sendOtpEmail({ email: cleanEmail, otp });
-    emailSent = Boolean(result.success);
+    result = await sendOtpEmail({ email: cleanEmail, otp });
   } catch (err) {
     console.error('[Gmail OTP Error]:', err.message);
+    result = { success: false, error: err.message };
+  }
+
+  const deliveredTo = result?.deliveredTo ? String(result.deliveredTo).trim().toLowerCase() : cleanEmail;
+  if (!result?.success || deliveredTo !== cleanEmail) {
+    otpStore.delete(cleanEmail);
+    const rawError = result?.error || result?.reason || '';
+    const errorMessage = `Could not send OTP to ${cleanEmail}. ${rawError || 'Please verify GMAIL_USER and GMAIL_APP_PASSWORD configuration and try again.'}`;
+
+    return res.status(502).json({
+      success: false,
+      email: cleanEmail,
+      emailSent: false,
+      error: errorMessage,
+    });
   }
 
   return res.json({
     success: true,
-    message: emailSent
-      ? `Verification OTP sent to ${cleanEmail}`
-      : `Verification code sent to ${cleanEmail}`,
+    message: `Verification OTP sent to ${cleanEmail}`,
     email: cleanEmail,
-    emailSent,
+    emailSent: true,
   });
 });
 
@@ -135,31 +147,27 @@ authRouter.post('/api/auth/verify-otp', async (req, res) => {
 
   otpStore.delete(cleanEmail);
 
-  const isAdmin = isAdminUser({ email: cleanEmail });
-
-  const displayName = isAdmin ? 'Aanur Admin' : (name || entry.name || cleanEmail.split('@')[0]);
+  const displayName = name || entry.name || cleanEmail.split('@')[0];
   const user = {
     name: displayName,
     email: cleanEmail,
-    role: isAdmin ? 'admin' : 'customer',
-    isAdmin,
+    role: 'customer',
+    isAdmin: false,
     phone: phone || entry.phone || '+91 98427 51234',
     city: 'Tiruppur',
     state: 'Tamil Nadu',
-    avatarBg: isAdmin ? '#8B1E0F' : '#b76b52',
+    avatarBg: '#b76b52',
   };
 
   const token = generateAuthToken(user);
 
   return res.json({
     success: true,
-    message: isAdmin
-      ? 'Admin verification successful! Accessing Artisan Admin Control Center...'
-      : 'Verification successful. Welcome to Aanur Textile!',
+    message: 'Verification successful. Welcome to Aanur Textile!',
     user,
     token,
-    isAdmin,
-    redirect: isAdmin ? '/admin' : '/profile',
+    isAdmin: false,
+    redirect: '/profile',
   });
 });
 

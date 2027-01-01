@@ -1,16 +1,13 @@
-import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 import { store } from '../shared/catalog.js';
 
 dotenv.config();
 
-const apiKey = process.env.RESEND_API_KEY;
-const fromEmail = process.env.RESEND_FROM_EMAIL || 'Aanur Textile <onboarding@resend.dev>';
 const adminEmail = process.env.STORE_ADMIN_EMAIL;
 
-const gmailUser = process.env.GMAIL_USER;
-const gmailPass = process.env.GMAIL_APP_PASSWORD;
+const gmailUser = (process.env.GMAIL_USER || '').trim().replace(/^["']|["']$/g, '');
+const gmailPass = (process.env.GMAIL_APP_PASSWORD || '').trim().replace(/^["']|["']$/g, '');
 
 export function isGmailConfigured() {
   return Boolean(
@@ -22,16 +19,8 @@ export function isGmailConfigured() {
   );
 }
 
-export function isResendConfigured() {
-  return Boolean(
-    apiKey &&
-    apiKey.trim().startsWith('re_') &&
-    !apiKey.includes('YOUR_API_KEY')
-  );
-}
-
 export function isEmailConfigured() {
-  return isGmailConfigured() || isResendConfigured();
+  return isGmailConfigured();
 }
 
 /**
@@ -62,15 +51,8 @@ function getGmailTransporter() {
   return cachedGmailTransporter;
 }
 
-function getResendClient() {
-  if (!isResendConfigured()) return null;
-  return new Resend(apiKey);
-}
-
 /**
- * Universal email dispatcher:
- * 1. Prioritizes Gmail SMTP (Nodemailer) if configured in .env -> Delivers directly to ANY recipient worldwide!
- * 2. Falls back to Resend API (with sandbox recipient fallback if running unverified domain).
+ * Gmail SMTP email dispatcher (Nodemailer) -> Delivers directly to the exact recipient(s).
  */
 async function sendSafeEmail({ to, subject, html }) {
   const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
@@ -78,70 +60,32 @@ async function sendSafeEmail({ to, subject, html }) {
     return { success: false, reason: 'No recipients provided' };
   }
 
-  // 1. Gmail SMTP (Nodemailer) - Production real-world delivery to ANY email address
-  if (isGmailConfigured()) {
-    try {
-      const transporter = getGmailTransporter();
-      const senderAddress = `"Aanur Textile" <${gmailUser.trim()}>`;
-
-      const info = await transporter.sendMail({
-        from: senderAddress,
-        to: recipients.join(', '),
-        subject,
-        html,
-      });
-
-      console.log(`[Gmail SMTP] ✅ Email delivered to ${recipients.join(', ')}! MessageID: ${info.messageId}`);
-      return { success: true, id: info.messageId, provider: 'gmail' };
-    } catch (err) {
-      console.error('[Gmail SMTP Exception]:', err.message);
-      // If Gmail fails, fall through to try Resend
-    }
-  }
-
-  // 2. Resend API
-  const resend = getResendClient();
-  if (!resend) {
-    console.log('[Email] ⚠️ Neither GMAIL_APP_PASSWORD nor RESEND_API_KEY is configured in .env.');
-    return { success: false, reason: 'No email service configured' };
+  if (!isGmailConfigured()) {
+    console.log('[Gmail SMTP] ⚠️ GMAIL_USER or GMAIL_APP_PASSWORD is not configured in .env.');
+    return {
+      success: false,
+      error: 'Gmail SMTP is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD.',
+      reason: 'Gmail SMTP not configured',
+      provider: 'gmail',
+    };
   }
 
   try {
-    const result = await resend.emails.send({
-      from: fromEmail,
-      to: recipients,
+    const transporter = getGmailTransporter();
+    const senderAddress = `"Aanur Textile" <${gmailUser.trim()}>`;
+
+    const info = await transporter.sendMail({
+      from: senderAddress,
+      to: recipients.join(', '),
       subject,
       html,
     });
 
-    if (result.error) {
-      console.warn('[Resend API Warning]:', result.error.message);
-      // Under Resend sandbox restrictions, you can only deliver to the account holder
-      const match = result.error.message?.match(/\(([^)]+@[^)]+)\)/);
-      const targetEmail = match ? match[1] : adminEmail;
-
-      if (targetEmail && !recipients.includes(targetEmail)) {
-        console.log(`[Resend Sandbox] Delivering to registered account email (${targetEmail})...`);
-        const fallback = await resend.emails.send({
-          from: fromEmail,
-          to: [targetEmail],
-          subject: `[For: ${recipients.join(', ')}] ${subject}`,
-          html,
-        });
-
-        if (fallback.data?.id) {
-          console.log('[Resend] ✅ Delivered via fallback! ID:', fallback.data.id);
-          return { success: true, id: fallback.data.id, deliveredTo: targetEmail, provider: 'resend_sandbox' };
-        }
-      }
-      return { success: false, error: result.error.message };
-    }
-
-    console.log('[Resend] ✅ Email sent! ID:', result.data?.id);
-    return { success: true, id: result.data?.id, provider: 'resend' };
+    console.log(`[Gmail SMTP] ✅ Email delivered to ${recipients.join(', ')}! MessageID: ${info.messageId}`);
+    return { success: true, id: info.messageId, deliveredTo: recipients[0], provider: 'gmail' };
   } catch (err) {
-    console.error('[Resend Exception]:', err.message);
-    return { success: false, error: err.message };
+    console.error('[Gmail SMTP Exception]:', err.message);
+    return { success: false, error: err.message, provider: 'gmail' };
   }
 }
 
@@ -149,7 +93,12 @@ async function sendSafeEmail({ to, subject, html }) {
  * 1. Send Login / Registration 6-Digit OTP Email
  */
 export async function sendOtpEmail({ email, otp }) {
-  console.log(`\n[Resend] 📨 Sending 6-digit login OTP (${otp}) to: ${email}`);
+  const recipient = String(email || '').trim().toLowerCase();
+  if (!recipient || !recipient.includes('@')) {
+    return { success: false, error: 'Valid recipient email is required.' };
+  }
+
+  console.log(`\n[OTP Email] 📨 Sending 6-digit login OTP strictly to: ${recipient}`);
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -198,7 +147,7 @@ export async function sendOtpEmail({ email, otp }) {
   `;
 
   return sendSafeEmail({
-    to: email,
+    to: [recipient],
     subject: `Your Aanur Textile Login OTP: ${otp}`,
     html: htmlContent,
   });

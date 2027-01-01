@@ -7,9 +7,7 @@ import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { productsRouter } from './routes/products.js';
 import { ordersRouter } from './routes/orders.js';
-import { adminRouter } from './routes/admin.js';
 import { enquiriesRouter } from './routes/enquiries.js';
-import { requireAdmin } from './middleware/auth.js';
 import { startOrderAutomation } from './services/automation.js';
 
 dotenv.config();
@@ -69,7 +67,6 @@ app.use(healthRouter);
 app.use(authRouter);
 app.use(productsRouter);
 app.use(ordersRouter);
-app.use('/api/admin', requireAdmin, adminRouter);
 app.use(enquiriesRouter);
 
 // Start background order auto-verification timer (30-minute window check)

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiUrl } from '../api.js';
-import { authStorage, isAdminUser } from '../utils/storage.js';
+import { authStorage } from '../utils/storage.js';
 import { Icon } from '../components/common/Icon.jsx';
 
 export function AuthPage({
@@ -131,17 +131,11 @@ export function AuthPage({
         if (setCurrentUser) setCurrentUser(user);
         setIsSuccess(true);
 
-        const isAdmin = isAdminUser(user) || Boolean(data.isAdmin);
-
         if (setToast) {
-          setToast(
-            isAdmin
-              ? 'Admin verified! Entering Artisan Control Center...'
-              : `Welcome, ${user.name}!`
-          );
+          setToast(`Welcome, ${user.name}!`);
         }
 
-        const targetDestination = data.redirect || (isAdmin ? '/admin' : (redirect || '/profile'));
+        const targetDestination = redirect || '/profile';
 
         setTimeout(() => {
           navigate(targetDestination);
@@ -367,34 +361,6 @@ export function AuthPage({
                 Terms & Privacy.
               </a>
             </small>
-
-            <div
-              style={{
-                marginTop: '16px',
-                paddingTop: '12px',
-                borderTop: '1px dashed #e5e1d8',
-                textAlign: 'center',
-              }}
-            >
-              <button
-                type="button"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#8B1E0F',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-                onClick={() => navigate('/admin')}
-              >
-                <Icon name="shield" size={12} />
-                <span>Store Administrator Portal &rarr;</span>
-              </button>
-            </div>
           </div>
         )}
       </div>

@@ -4,7 +4,7 @@ import { isMongoConfigured, connectMongoDB } from '../db.js';
 import { Product } from '../models/Product.js';
 import { Order } from '../models/Order.js';
 import { Enquiry } from '../models/Enquiry.js';
-import { isResendConfigured, isGmailConfigured } from '../email.js';
+import { isGmailConfigured } from '../email.js';
 
 export const healthRouter = express.Router();
 
@@ -23,9 +23,8 @@ healthRouter.get('/api/status', async (req, res) => {
       configured: false,
       stack: 'MERN',
       message: 'MONGODB_URI not configured in .env. Using local catalog fallback.',
-      resendConfigured: isResendConfigured(),
       gmailConfigured: isGmailConfigured(),
-      emailProvider: isGmailConfigured() ? 'gmail' : (isResendConfigured() ? 'resend' : 'none'),
+      emailProvider: isGmailConfigured() ? 'gmail' : 'none',
     });
   }
 
@@ -47,9 +46,8 @@ healthRouter.get('/api/status', async (req, res) => {
         orders: ordersCount,
         enquiries: enquiriesCount,
       },
-      resendConfigured: isResendConfigured(),
       gmailConfigured: isGmailConfigured(),
-      emailProvider: isGmailConfigured() ? 'gmail' : (isResendConfigured() ? 'resend' : 'none'),
+      emailProvider: isGmailConfigured() ? 'gmail' : 'none',
     });
   } catch (err) {
     return res.status(500).json({ error: err.message, configured: false, stack: 'MERN' });

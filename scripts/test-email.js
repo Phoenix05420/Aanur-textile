@@ -1,15 +1,16 @@
-import { sendOrderEmail, isResendConfigured } from '../server/email.js';
+import { sendOrderEmail, isGmailConfigured } from '../server/email.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
-console.log('\n📧 Testing Resend Email Service for Aanur Textile...\n');
+console.log('\n📧 Testing Gmail SMTP Email Service for Aanur Textile...\n');
 
-if (!isResendConfigured()) {
-  console.log('⚠️  RESEND_API_KEY is not configured in .env');
-  console.log('Please get your free API key at https://resend.com/api-keys');
+if (!isGmailConfigured()) {
+  console.log('⚠️  GMAIL_USER or GMAIL_APP_PASSWORD is not configured in .env');
+  console.log('Generate a 16-character Google App Password in your Google Account security settings.');
   console.log('Then add to .env:');
-  console.log('RESEND_API_KEY=re_xxxxxxxxxxxxxxxxx\n');
+  console.log('GMAIL_USER=your-email@gmail.com');
+  console.log('GMAIL_APP_PASSWORD=your-16-char-app-password\n');
   process.exit(1);
 }
 
