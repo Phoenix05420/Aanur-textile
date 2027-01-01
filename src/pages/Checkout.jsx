@@ -125,9 +125,37 @@ export function Checkout({
           }),
           paymentMethod: 'Cash on Delivery',
         }),
-      }).catch((err) => {
-        console.warn('Backend order sync issue (saved locally):', err);
-      });
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data?.success) return;
+          const serverTotal = Number.isFinite(Number(data.total)) ? Number(data.total) : total;
+          const syncedItems = Array.isArray(data.items) && data.items.length > 0
+            ? data.items.map((srvItem, idx) => {
+                const localItem = newOrder.items[idx] || {};
+                return {
+                  id: srvItem.productId || localItem.id,
+                  name: srvItem.name || localItem.name,
+                  size: srvItem.size || localItem.size || 'Standard',
+                  colorIndex: srvItem.colorIndex ?? localItem.colorIndex ?? 0,
+                  color: srvItem.color || localItem.color || 'Artisan Weave',
+                  image: srvItem.variantImage || localItem.image,
+                  price: Number(srvItem.price ?? localItem.price ?? 0),
+                  quantity: Number(srvItem.quantity ?? localItem.quantity ?? 1),
+                };
+              })
+            : newOrder.items;
+
+          setPlacedTotal(serverTotal);
+          ordersStorage.saveOrder({
+            ...newOrder,
+            total: serverTotal,
+            items: syncedItems,
+          });
+        })
+        .catch((err) => {
+          console.warn('Backend order sync issue (saved locally):', err);
+        });
     }
   };
 

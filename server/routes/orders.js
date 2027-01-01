@@ -197,6 +197,7 @@ ordersRouter.post('/api/orders', async (req, res) => {
     subtotal: computedSubtotal,
     discount: computedDiscount,
     total: computedTotal,
+    items: formattedItems,
   });
 });
 

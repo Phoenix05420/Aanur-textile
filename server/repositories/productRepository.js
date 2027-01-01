@@ -68,8 +68,9 @@ export const productRepository = {
     const cleanIds = Array.isArray(ids) ? ids.map(String).map((s) => s.trim()).filter(Boolean) : [];
     let dbProducts = [];
 
-    if (isMongoConfigured() && mongoose.connection.readyState === 1) {
+    if (isMongoConfigured()) {
       try {
+        await connectMongoDB();
         dbProducts = await Product.find({ id: { $in: cleanIds } }).lean();
       } catch (err) {
         console.warn('MongoDB products lookup failed, falling back to local catalog:', err.message);
@@ -85,12 +86,12 @@ export const productRepository = {
   async update(id, updateData) {
     let updatedProduct = null;
 
-    if (isMongoConfigured() && mongoose.connection.readyState === 1) {
+    if (isMongoConfigured()) {
       await connectMongoDB();
       const doc = await Product.findOneAndUpdate(
         { id },
         { $set: updateData },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
       if (doc) {
         updatedProduct = mapProductDoc(doc);

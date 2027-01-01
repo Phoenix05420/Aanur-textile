@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { store } from './data.js';
+import { apiUrl } from './api.js';
 import { money } from './utils/format.js';
 import { saved, authStorage, ordersStorage, STORAGE_KEYS } from './utils/storage.js';
 import { getVariantImage } from './utils/product.js';
@@ -61,6 +62,50 @@ export default function ProfilePage({
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
   }, [orders]);
+
+  // Keep locally cached order totals/status synced with the authoritative server record
+  useEffect(() => {
+    let cancelled = false;
+    const refs = orders.map((o) => o.orderRef).filter(Boolean).slice(0, 10);
+    if (refs.length === 0) return undefined;
+
+    Promise.all(
+      refs.map((ref) =>
+        fetch(apiUrl(`/api/orders/status/${encodeURIComponent(ref)}`))
+          .then((res) => (res.ok ? res.json() : null))
+          .catch(() => null)
+      )
+    ).then((results) => {
+      if (cancelled) return;
+      const byRef = new Map();
+      for (const data of results) {
+        if (data?.success && data.orderRef) {
+          byRef.set(data.orderRef, data);
+        }
+      }
+      if (byRef.size === 0) return;
+
+      setOrders((prev) => {
+        let changed = false;
+        const next = prev.map((ord) => {
+          const live = byRef.get(ord.orderRef);
+          if (!live) return ord;
+          const liveTotal = Number.isFinite(Number(live.total)) ? Number(live.total) : ord.total;
+          const liveStatusLabel = live.deliveryStatus || ord.statusLabel;
+          if (liveTotal !== ord.total || liveStatusLabel !== ord.statusLabel) {
+            changed = true;
+            return { ...ord, total: liveTotal, statusLabel: liveStatusLabel };
+          }
+          return ord;
+        });
+        return changed ? next : prev;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // ---------------------------------------------------------------------------
   // 03. My Addresses State

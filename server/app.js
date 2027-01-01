@@ -54,7 +54,7 @@ app.use(express.urlencoded({ extended: true }));
 
 // Automatically ensure MongoDB is connected on incoming API requests
 app.use('/api', async (req, res, next) => {
-  if (isMongoConfigured() && mongoose.connection.readyState === 0) {
+  if (isMongoConfigured() && mongoose.connection.readyState !== 1) {
     try {
       await connectMongoDB();
     } catch (err) {
