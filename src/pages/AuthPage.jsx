@@ -59,13 +59,15 @@ export function AuthPage({
     setLoading(true);
 
     try {
+      const cleanEmail = email.trim().toLowerCase();
       const res = await fetch(apiUrl('/api/auth/send-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: email.trim(),
+          email: cleanEmail,
           name: fullName.trim(),
           phone: phone.trim(),
+          mode: isSignUp ? 'signup' : 'login',
         }),
       });
 
@@ -73,10 +75,14 @@ export function AuthPage({
       setLoading(false);
 
       if (data.success) {
+        setEmail(cleanEmail);
         setOtpStep(2);
-        setOtpCountdown(60);
-        if (setToast) setToast(`Verification code sent to ${email.trim()}`);
+        setOtpCountdown(Number(data.retryAfter) || 60);
+        if (setToast) setToast(`Verification code sent to ${cleanEmail}`);
       } else {
+        if (data.retryAfter) {
+          setOtpCountdown(Number(data.retryAfter));
+        }
         setErrorMsg(data.error || 'Failed to send verification code. Please try again.');
       }
     } catch (err) {
@@ -303,6 +309,7 @@ export function AuthPage({
                     type="text"
                     required
                     autoFocus
+                    autoComplete="one-time-code"
                     inputMode="numeric"
                     maxLength={6}
                     placeholder="• • • • • •"
@@ -310,6 +317,9 @@ export function AuthPage({
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
                   />
+                  <small style={{ display: 'block', marginTop: '6px', color: '#77736b', fontSize: '12px' }}>
+                    Valid for 10 minutes. Didn’t see it? Check your Spam or Promotions folder.
+                  </small>
                 </label>
 
                 <button

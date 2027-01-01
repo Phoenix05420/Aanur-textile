@@ -41,20 +41,38 @@ function getGmailTransporter() {
   if (!isGmailConfigured()) return null;
   if (!cachedGmailTransporter) {
     cachedGmailTransporter = nodemailer.createTransport({
-      service: 'gmail',
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
       auth: {
         user: gmailUser.trim(),
         pass: gmailPass.replace(/\s+/g, '').trim(),
       },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     });
   }
   return cachedGmailTransporter;
 }
 
+export async function verifyGmailSmtp() {
+  if (!isGmailConfigured()) {
+    return { ok: false, error: 'GMAIL_USER or GMAIL_APP_PASSWORD is not configured.' };
+  }
+  try {
+    const transporter = getGmailTransporter();
+    await transporter.verify();
+    return { ok: true, user: gmailUser.trim() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 /**
  * Gmail SMTP email dispatcher (Nodemailer) -> Delivers directly to the exact recipient(s).
  */
-async function sendSafeEmail({ to, subject, html }) {
+async function sendSafeEmail({ to, subject, html, text }) {
   const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
   if (recipients.length === 0) {
     return { success: false, reason: 'No recipients provided' };
@@ -78,6 +96,7 @@ async function sendSafeEmail({ to, subject, html }) {
       from: senderAddress,
       to: recipients.join(', '),
       subject,
+      ...(text ? { text } : {}),
       html,
     });
 
@@ -146,9 +165,19 @@ export async function sendOtpEmail({ email, otp }) {
     </html>
   `;
 
+  const plainText = [
+    'Aanur Textile — Verification Code',
+    '',
+    `Your 6-digit verification code is: ${otp}`,
+    '',
+    'Valid for 10 minutes. Do not share this code with anyone.',
+    'If you did not request this code, you can safely ignore this email.',
+  ].join('\n');
+
   return sendSafeEmail({
     to: [recipient],
-    subject: `Your Aanur Textile Login OTP: ${otp}`,
+    subject: `${otp} is your Aanur Textile verification code`,
+    text: plainText,
     html: htmlContent,
   });
 }

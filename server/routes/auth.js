@@ -2,11 +2,28 @@ import express from 'express';
 import crypto from 'crypto';
 import { generateAuthToken, verifyAuthToken } from '../middleware/auth.js';
 import { sendOtpEmail } from '../email.js';
+import { authRepository } from '../repositories/authRepository.js';
 
 export const authRouter = express.Router();
 
-const otpStore = new Map(); // email.toLowerCase() -> { otp, expiresAt, name, phone, attempts }
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds between resends
+const OTP_MAX_ATTEMPTS = 5;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const OTP_SECRET = process.env.SESSION_SECRET || 'aanur-textile-secure-secret-key-2026';
+
 const otpRateLimit = new Map(); // key -> [timestamps]
+
+function normalizeEmail(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+function hashOtp(email, otp) {
+  return crypto
+    .createHmac('sha256', OTP_SECRET)
+    .update(`${email}:${String(otp).trim()}`)
+    .digest('hex');
+}
 
 function checkRateLimit(key, maxRequests = 5, windowMs = 10 * 60 * 1000) {
   const now = Date.now();
@@ -19,12 +36,9 @@ function checkRateLimit(key, maxRequests = 5, windowMs = 10 * 60 * 1000) {
   return true;
 }
 
-// Periodic cleanup every 2 minutes for expired OTPs and stale rate-limit trackers
+// Periodic cleanup for stale IP/email rate-limit trackers
 setInterval(() => {
   const now = Date.now();
-  for (const [key, val] of otpStore.entries()) {
-    if (now > val.expiresAt) otpStore.delete(key);
-  }
   for (const [key, timestamps] of otpRateLimit.entries()) {
     const fresh = timestamps.filter((t) => now - t < 15 * 60 * 1000);
     if (fresh.length === 0) otpRateLimit.delete(key);
@@ -33,19 +47,40 @@ setInterval(() => {
 }, 2 * 60 * 1000).unref();
 
 /**
- * Send 6-Digit OTP to Gmail / Email with Rate Limiting and Secure PRNG
+ * Send 6-Digit OTP strictly to the user's entered Gmail / email via Gmail SMTP
  */
 authRouter.post('/api/auth/send-otp', async (req, res) => {
-  const { email, name, phone } = req.body || {};
+  const { email, name, phone, mode } = req.body || {};
+  const cleanEmail = normalizeEmail(email);
+  const cleanMode = mode === 'signup' ? 'signup' : 'login';
 
-  if (!email || !email.includes('@')) {
+  if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
     return res.status(400).json({ success: false, error: 'Please enter a valid Gmail / email address.' });
   }
 
-  const cleanEmail = email.trim().toLowerCase();
-  const clientIp = req.ip || req.headers['x-forwarded-for'] || 'client';
+  const cleanName = String(name || '').trim();
+  const cleanPhone = String(phone || '').replace(/[^\d+]/g, '').slice(0, 15);
 
-  if (!checkRateLimit(`ip:${clientIp}`, 10) || !checkRateLimit(`email:${cleanEmail}`, 5)) {
+  if (cleanMode === 'signup' && !cleanName) {
+    return res.status(400).json({ success: false, error: 'Please enter your full name to create an account.' });
+  }
+
+  // Enforce server-side 60s resend cooldown per email (persisted in MongoDB)
+  const existing = await authRepository.getOtp(cleanEmail);
+  if (existing?.lastSentAt) {
+    const elapsedMs = Date.now() - new Date(existing.lastSentAt).getTime();
+    if (elapsedMs < OTP_COOLDOWN_MS) {
+      const retryAfter = Math.ceil((OTP_COOLDOWN_MS - elapsedMs) / 1000);
+      return res.status(429).json({
+        success: false,
+        retryAfter,
+        error: `Please wait ${retryAfter}s before requesting a new verification code.`,
+      });
+    }
+  }
+
+  const clientIp = req.ip || req.headers['x-forwarded-for'] || 'client';
+  if (!checkRateLimit(`ip:${clientIp}`, 12) || !checkRateLimit(`email:${cleanEmail}`, 5)) {
     return res.status(429).json({
       success: false,
       error: 'Too many verification code requests. Please wait a few minutes before trying again.',
@@ -53,17 +88,21 @@ authRouter.post('/api/auth/send-otp', async (req, res) => {
   }
 
   const otp = crypto.randomInt(100000, 1000000).toString();
-  const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+  const otpHash = hashOtp(cleanEmail, otp);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
 
-  otpStore.set(cleanEmail, {
-    otp,
+  const { stored } = await authRepository.saveOtp({
+    email: cleanEmail,
+    otpHash,
+    name: cleanName,
+    phone: cleanPhone,
+    mode: cleanMode,
+    lastSentAt: now,
     expiresAt,
-    name: name || '',
-    phone: phone || '',
-    attempts: 0,
   });
 
-  console.log(`[Gmail OTP] 🔑 Verification code generated and dispatched to: ${cleanEmail}`);
+  console.log(`[Gmail OTP] 🔑 Dispatching ${cleanMode} OTP to: ${cleanEmail} (store: ${stored})`);
 
   let result = { success: false };
   try {
@@ -73,17 +112,15 @@ authRouter.post('/api/auth/send-otp', async (req, res) => {
     result = { success: false, error: err.message };
   }
 
-  const deliveredTo = result?.deliveredTo ? String(result.deliveredTo).trim().toLowerCase() : cleanEmail;
+  const deliveredTo = result?.deliveredTo ? normalizeEmail(result.deliveredTo) : cleanEmail;
   if (!result?.success || deliveredTo !== cleanEmail) {
-    otpStore.delete(cleanEmail);
+    await authRepository.deleteOtp(cleanEmail);
     const rawError = result?.error || result?.reason || '';
-    const errorMessage = `Could not send OTP to ${cleanEmail}. ${rawError || 'Please verify GMAIL_USER and GMAIL_APP_PASSWORD configuration and try again.'}`;
-
     return res.status(502).json({
       success: false,
       email: cleanEmail,
       emailSent: false,
-      error: errorMessage,
+      error: `Could not send OTP to ${cleanEmail}. ${rawError || 'Please verify GMAIL_USER and GMAIL_APP_PASSWORD configuration and try again.'}`,
     });
   }
 
@@ -92,23 +129,27 @@ authRouter.post('/api/auth/send-otp', async (req, res) => {
     message: `Verification OTP sent to ${cleanEmail}`,
     email: cleanEmail,
     emailSent: true,
+    retryAfter: Math.ceil(OTP_COOLDOWN_MS / 1000),
+    expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
   });
 });
 
 /**
- * Verify 6-Digit OTP & Authenticate User with Attempt Lockout & Signed Token
+ * Verify 6-Digit OTP, persist user in MongoDB, and issue signed session token
  */
 authRouter.post('/api/auth/verify-otp', async (req, res) => {
   const { email, otp, name, phone } = req.body || {};
+  const cleanEmail = normalizeEmail(email);
+  const cleanOtp = String(otp || '').trim();
 
-  if (!email || !otp) {
-    return res.status(400).json({ success: false, error: 'Email and 6-digit OTP code are required.' });
+  if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+    return res.status(400).json({ success: false, error: 'Please enter a valid Gmail / email address.' });
+  }
+  if (!/^\d{6}$/.test(cleanOtp)) {
+    return res.status(400).json({ success: false, error: 'Please enter the 6-digit numeric verification code.' });
   }
 
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanOtp = String(otp).trim();
-  const entry = otpStore.get(cleanEmail);
-
+  const entry = await authRepository.getOtp(cleanEmail);
   if (!entry) {
     return res.status(400).json({
       success: false,
@@ -116,48 +157,52 @@ authRouter.post('/api/auth/verify-otp', async (req, res) => {
     });
   }
 
-  if (Date.now() > entry.expiresAt) {
-    otpStore.delete(cleanEmail);
+  if (Date.now() > new Date(entry.expiresAt).getTime()) {
+    await authRepository.deleteOtp(cleanEmail);
     return res.status(400).json({
       success: false,
       error: 'Verification code expired (valid for 10 minutes). Please request a new code.',
     });
   }
 
-  if ((entry.attempts || 0) >= 5) {
-    otpStore.delete(cleanEmail);
+  if ((entry.attempts || 0) >= OTP_MAX_ATTEMPTS) {
+    await authRepository.deleteOtp(cleanEmail);
     return res.status(429).json({
       success: false,
       error: 'Too many incorrect attempts. For security, this code was invalidated. Please request a new code.',
     });
   }
 
-  const expectedBuffer = Buffer.from(entry.otp.padStart(6, '0'));
-  const candidateBuffer = Buffer.from(cleanOtp.padStart(6, '0'));
-  const isMatch = expectedBuffer.length === candidateBuffer.length && crypto.timingSafeEqual(expectedBuffer, candidateBuffer);
+  const expectedBuffer = Buffer.from(String(entry.otpHash), 'hex');
+  const candidateBuffer = Buffer.from(hashOtp(cleanEmail, cleanOtp), 'hex');
+  const isMatch =
+    expectedBuffer.length === candidateBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, candidateBuffer);
 
   if (!isMatch) {
-    entry.attempts = (entry.attempts || 0) + 1;
-    const remaining = 5 - entry.attempts;
+    const attempts = await authRepository.incrementOtpAttempts(cleanEmail);
+    const remaining = Math.max(0, OTP_MAX_ATTEMPTS - attempts);
+    if (remaining === 0) {
+      await authRepository.deleteOtp(cleanEmail);
+      return res.status(429).json({
+        success: false,
+        error: 'Too many incorrect attempts. For security, this code was invalidated. Please request a new code.',
+      });
+    }
     return res.status(400).json({
       success: false,
       error: `Invalid 6-digit verification code. (${remaining} attempts remaining before lockout)`,
     });
   }
 
-  otpStore.delete(cleanEmail);
+  // One-time use: immediately remove verified OTP
+  await authRepository.deleteOtp(cleanEmail);
 
-  const displayName = name || entry.name || cleanEmail.split('@')[0];
-  const user = {
-    name: displayName,
+  const user = await authRepository.upsertUser({
     email: cleanEmail,
-    role: 'customer',
-    isAdmin: false,
-    phone: phone || entry.phone || '+91 98427 51234',
-    city: 'Tiruppur',
-    state: 'Tamil Nadu',
-    avatarBg: '#b76b52',
-  };
+    name: name || entry.name || '',
+    phone: phone || entry.phone || '',
+  });
 
   const token = generateAuthToken(user);
 
@@ -172,16 +217,21 @@ authRouter.post('/api/auth/verify-otp', async (req, res) => {
 });
 
 /**
- * Verify Current Session / Token
+ * Verify Current Session / Token & return latest persisted profile
  */
-authRouter.get('/api/auth/me', (req, res) => {
+authRouter.get('/api/auth/me', async (req, res) => {
   const authHeader = req.headers.authorization;
   const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
-  const user = verifyAuthToken(token);
-  if (!user) {
+  const tokenUser = verifyAuthToken(token);
+  if (!tokenUser) {
     return res.status(401).json({ success: false, error: 'Not authenticated or token expired.' });
   }
-  return res.json({ success: true, user });
+
+  const persisted = await authRepository.getUserByEmail(normalizeEmail(tokenUser.email));
+  return res.json({
+    success: true,
+    user: persisted || tokenUser,
+  });
 });
 
 export default authRouter;

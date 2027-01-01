@@ -1,4 +1,4 @@
-import { sendOrderEmail, isGmailConfigured } from '../server/email.js';
+import { sendOrderEmail, isGmailConfigured, verifyGmailSmtp } from '../server/email.js';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -32,6 +32,13 @@ const sampleOrder = {
 };
 
 async function run() {
+  const check = await verifyGmailSmtp();
+  if (!check.ok) {
+    console.log('\n❌ Gmail SMTP login check failed:', check.error);
+    process.exit(1);
+  }
+  console.log(`✓ Gmail SMTP verified for ${check.user}`);
+
   const result = await sendOrderEmail(sampleOrder);
   if (result.success) {
     console.log('\n🎉 Test email sent successfully to your Gmail!');
