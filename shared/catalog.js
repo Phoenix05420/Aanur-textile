@@ -282,7 +282,7 @@ export const store = {
   artisans: '20+',
   phoneDisplay: '+91 97866 28035',
   phone: 'tel:+919786628035',
-  email: 'contact@aanurtextile.com',
+  email: 'prvsamy@gmail.com',
   address: '1/367 Merkuthottam, Palayakottai, Nathakadaiyur, Kangayam, Tiruppur 638108, Tamil Nadu, India',
   hours: 'Monday–Saturday, 9:00 AM–8:00 PM · Sunday closed',
   deliveryTime: '7 to 14 days',

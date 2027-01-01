@@ -72,7 +72,7 @@ export async function verifyGmailSmtp() {
 /**
  * Gmail SMTP email dispatcher (Nodemailer) -> Delivers directly to the exact recipient(s).
  */
-async function sendSafeEmail({ to, subject, html, text }) {
+async function sendSafeEmail({ to, subject, html, text, replyTo }) {
   const recipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
   if (recipients.length === 0) {
     return { success: false, reason: 'No recipients provided' };
@@ -95,6 +95,7 @@ async function sendSafeEmail({ to, subject, html, text }) {
     const info = await transporter.sendMail({
       from: senderAddress,
       to: recipients.join(', '),
+      ...(replyTo ? { replyTo } : {}),
       subject,
       ...(text ? { text } : {}),
       html,
@@ -403,6 +404,73 @@ export async function sendOrderOwnerEmail(order, updateType = 'new') {
     to: adminEmail,
     subject,
     html: htmlContent,
+  });
+}
+
+/**
+ * 4. Send Contact Page Enquiry Notification to Admin (STORE_ADMIN_EMAIL / store.email)
+ */
+export async function sendEnquiryAdminEmail(enquiry) {
+  const targetAdmin = (adminEmail || store.email || '').trim().replace(/^["']|["']$/g, '');
+  if (!targetAdmin || !targetAdmin.includes('@')) {
+    return { success: false, reason: 'No admin email configured' };
+  }
+
+  const safeName = escapeHtml(enquiry.name || 'Website Visitor');
+  const safeEmail = escapeHtml(enquiry.email || 'Not provided');
+  const safePhone = escapeHtml(enquiry.phone || 'Not provided');
+  const safeTopic = escapeHtml(enquiry.topic || 'General Enquiry');
+  const safeMessage = escapeHtml(enquiry.message || '').replace(/\r?\n/g, '<br>');
+
+  const subject = `📩 New Contact Enquiry (${enquiry.topic || 'General'}): ${enquiry.name || 'Customer'}`;
+  const plainText = [
+    'Aanur Textile — New Contact Page Enquiry',
+    '',
+    `Name: ${enquiry.name || 'Website Visitor'}`,
+    `Email: ${enquiry.email || 'Not provided'}`,
+    `Phone: ${enquiry.phone || 'Not provided'}`,
+    `Topic: ${enquiry.topic || 'General Enquiry'}`,
+    '',
+    'Message:',
+    enquiry.message || '',
+  ].join('\n');
+
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f7f5ef; padding: 24px; color: #292721;">
+      <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #eee5da;">
+        <div style="background-color: #292721; padding: 22px 24px; color: #ffffff;">
+          <h2 style="margin: 0; font-size: 20px; font-weight: 600;">New Contact Enquiry</h2>
+          <p style="margin: 4px 0 0; font-size: 12px; color: #c4baa9; letter-spacing: 1px; text-transform: uppercase;">Aanur Textile Contact Page</p>
+        </div>
+        <div style="padding: 24px;">
+          <div style="background: #faf7f2; border: 1px solid #e6ded3; border-radius: 8px; padding: 16px; margin-bottom: 18px; font-size: 14px; line-height: 1.7;">
+            <strong>Name:</strong> ${safeName}<br>
+            <strong>Email:</strong> <a href="mailto:${safeEmail}">${safeEmail}</a><br>
+            <strong>Phone:</strong> ${safePhone}<br>
+            <strong>Topic:</strong> ${safeTopic}
+          </div>
+          <h3 style="margin: 0 0 8px; font-size: 15px; color: #292721;">Message</h3>
+          <div style="background: #fffefa; border-left: 3px solid #9d5a43; padding: 12px 16px; font-size: 14px; line-height: 1.6; color: #333;">
+            ${safeMessage}
+          </div>
+          <p style="margin: 18px 0 0; font-size: 12.5px; color: #777;">
+            Tip: Click <strong>Reply</strong> in Gmail to respond directly to ${safeEmail}.
+          </p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendSafeEmail({
+    to: [targetAdmin],
+    subject,
+    text: plainText,
+    html: htmlContent,
+    replyTo: enquiry.email || undefined,
   });
 }
 
