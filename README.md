@@ -337,7 +337,7 @@ copies or substantial portions of the Software.
 * **Brand Enterprise:** Aanur Textile
 * **Proprietor / Founder:** Velusamy R *(13+ Years Textile Mastery, Established 2013)*
 * **Mill & Weaving Unit:** 1/367 Merkuthottam, Palayakottai, Nathakadaiyur, Kangayam, Tiruppur 638108, Tamil Nadu, India
-* **Telephone Support:** [+91 4257 245000](tel:+914257245000)
+* **Telephone Support:** [+91 97866 28035](tel:+919786628035)
 * **Administrative Email:** [contact@aanurtextile.com](mailto:contact@aanurtextile.com)
 * **Map Location:** [View on Google Maps](https://maps.app.goo.gl/hhfBisaJndVEUiuS8)
 * **Operating Hours:** Monday – Saturday, 9:00 AM – 8:00 PM IST (Sunday Closed)
