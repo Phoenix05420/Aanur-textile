@@ -47,6 +47,9 @@ export function Footer({ navigate }) {
             <button onClick={() => navigate('/orders')}>Track orders</button>
             <button onClick={() => navigate('/contact')}>Contact the maker</button>
             <button onClick={() => navigate('/faq')}>FAQs & Delivery</button>
+            <button onClick={() => navigate('/admin')} style={{ color: '#8B1E0F', fontWeight: 600 }}>
+              Admin Portal
+            </button>
           </div>
           <div>
             <h3>A little more</h3>

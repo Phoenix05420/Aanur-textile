@@ -7,6 +7,8 @@ import { Icon } from './components/common/Icon.jsx';
 export default function AdminPage({
   currentUser,
   setCurrentUser,
+  adminToken,
+  onAdminLogout,
   navigate,
   products = [],
   setProducts,
@@ -86,7 +88,11 @@ export default function AdminPage({
 
   // Helper to obtain authenticated Bearer token header
   const getAuthHeaders = () => {
-    const token = localStorage.getItem('aanur_auth_token') || currentUser?.token;
+    const token =
+      adminToken ||
+      sessionStorage.getItem('aanur_admin_token') ||
+      localStorage.getItem('aanur_auth_token') ||
+      currentUser?.token;
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
@@ -106,7 +112,9 @@ export default function AdminPage({
           setOrders(ordData.orders);
         }
       } else if (ordRes.status === 401 || ordRes.status === 403) {
-        if (setToast) setToast('Admin session expired or access unauthorized. Please re-login.');
+        sessionStorage.removeItem('aanur_admin_token');
+        if (onAdminLogout) onAdminLogout();
+        if (setToast) setToast('Admin session expired. Please enter the admin password again.');
       } else {
         if (setToast) setToast('Could not retrieve orders from server.');
       }
@@ -171,12 +179,17 @@ export default function AdminPage({
     }
   };
 
-  // Sign out admin
+  // Sign out admin (leaves customer session intact)
   const handleAdminLogout = () => {
-    authStorage.clearAuth();
-    if (setCurrentUser) setCurrentUser(null);
-    if (setToast) setToast('Admin signed out safely.');
-    navigate('/login');
+    sessionStorage.removeItem('aanur_admin_token');
+    if (onAdminLogout) {
+      onAdminLogout();
+    } else {
+      authStorage.clearAuth();
+      if (setCurrentUser) setCurrentUser(null);
+      navigate('/');
+    }
+    if (setToast) setToast('Admin locked.');
   };
 
   // Filtered orders list

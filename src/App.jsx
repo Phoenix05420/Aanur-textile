@@ -22,6 +22,8 @@ import WishlistPage from './pages/WishlistPage.jsx';
 import VerifyOrderPage from './pages/VerifyOrderPage.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 import ProfilePage from './ProfilePage.jsx';
+import AdminPage from './AdminPage.jsx';
+import AdminLoginGate from './pages/AdminLoginGate.jsx';
 import AboutPage from './pages/AboutPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
 import FaqPage from './pages/FaqPage.jsx';
@@ -197,6 +199,7 @@ function App() {
 
   // Authentication State
   const [currentUser, setCurrentUser] = useState(() => (authStorage.isLoggedIn() ? authStorage.getUser() : null));
+  const [adminToken, setAdminToken] = useState(() => sessionStorage.getItem('aanur_admin_token') || '');
 
   useEffect(() => {
     setCurrentUser(authStorage.isLoggedIn() ? authStorage.getUser() : null);
@@ -386,6 +389,30 @@ function App() {
     }
     if (path === '/verify-order') {
       return <VerifyOrderPage navigate={navigate} setToast={setToast} />;
+    }
+    if (path === '/admin') {
+      if (!adminToken) {
+        return (
+          <AdminLoginGate
+            onSuccess={(token) => setAdminToken(token)}
+            navigate={navigate}
+            setToast={setToast}
+          />
+        );
+      }
+
+      return (
+        <AdminPage
+          currentUser={currentUser}
+          setCurrentUser={setCurrentUser}
+          adminToken={adminToken}
+          onAdminLogout={() => setAdminToken('')}
+          navigate={navigate}
+          products={products}
+          setProducts={setProducts}
+          setToast={setToast}
+        />
+      );
     }
     if (path === '/logout') {
       authStorage.clearAuth();

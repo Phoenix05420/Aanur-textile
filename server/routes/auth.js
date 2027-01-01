@@ -1,6 +1,11 @@
 import express from 'express';
 import crypto from 'crypto';
-import { generateAuthToken, verifyAuthToken } from '../middleware/auth.js';
+import {
+  generateAuthToken,
+  verifyAuthToken,
+  getConfiguredAdminPassword,
+  verifyAdminPassword,
+} from '../middleware/auth.js';
 import { sendOtpEmail } from '../email.js';
 import { authRepository } from '../repositories/authRepository.js';
 
@@ -213,6 +218,48 @@ authRouter.post('/api/auth/verify-otp', async (req, res) => {
     token,
     isAdmin: false,
     redirect: '/profile',
+  });
+});
+
+/**
+ * Admin Password Login (no OTP required; guarded by ADMIN_PASSWORD env var)
+ */
+authRouter.post('/api/auth/admin-login', (req, res) => {
+  const clientIp = req.ip || req.headers['x-forwarded-for'] || 'client';
+  if (!checkRateLimit(`admin-login:${clientIp}`, 8, 10 * 60 * 1000)) {
+    return res.status(429).json({
+      success: false,
+      error: 'Too many password attempts. Please wait a few minutes and try again.',
+    });
+  }
+
+  if (!getConfiguredAdminPassword()) {
+    return res.status(503).json({
+      success: false,
+      error: 'ADMIN_PASSWORD is not configured on the server. Add ADMIN_PASSWORD in your environment variables and redeploy.',
+    });
+  }
+
+  const { password } = req.body || {};
+  if (!verifyAdminPassword(String(password || ''))) {
+    return res.status(401).json({
+      success: false,
+      error: 'Incorrect admin password.',
+    });
+  }
+
+  const adminUser = {
+    name: 'Aanur Admin',
+    email: process.env.STORE_ADMIN_EMAIL || 'admin@aanurtextile.com',
+    role: 'admin',
+    isAdmin: true,
+  };
+  const token = generateAuthToken(adminUser, 24 * 60 * 60 * 1000); // 24h admin session
+
+  return res.json({
+    success: true,
+    token,
+    user: adminUser,
   });
 });
 
