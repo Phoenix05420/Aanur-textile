@@ -43,7 +43,7 @@ export function ContactPage({ setToast }) {
           <Icon name="truck" />
           <span>
             <strong>Delivery timeframe</strong>
-            <small>Doorstep delivery in 7 to 14 days across India</small>
+            <small>Doorstep delivery in 7 to 14 days across Tamil Nadu</small>
           </span>
         </div>
         <div className="contact-method">

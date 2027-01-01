@@ -115,7 +115,7 @@ export function VerifyOrderPage({ navigate, setToast }) {
               <span style={{ color: '#2e7d32', fontWeight: 600 }}>✓ Verified & Scheduled for Dispatch</span>
             </div>
             <div>
-              <strong>Doorstep Delivery:</strong> 7 to 14 days across India
+              <strong>Doorstep Delivery:</strong> 7 to 14 days across Tamil Nadu
             </div>
             <div>
               <strong>Workshop:</strong> Aanur Textile · Nathakadaiyur, Tamil Nadu

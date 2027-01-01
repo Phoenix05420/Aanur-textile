@@ -47,14 +47,55 @@ ordersRouter.post('/api/orders', async (req, res) => {
     const lineTotal = verifiedPrice * verifiedQty;
     computedSubtotal += lineTotal;
 
+    const canonicalImages = Array.isArray(canonical?.images) && canonical.images.length > 0
+      ? canonical.images
+      : (Array.isArray(canonical?.variants) ? canonical.variants.map((v) => v?.image).filter(Boolean) : []);
+    const allowedImages = [
+      ...canonicalImages,
+      ...(Array.isArray(canonical?.variants) ? canonical.variants.map((v) => v?.image).filter(Boolean) : []),
+      canonical?.image,
+    ].filter(Boolean);
+    const maxVariantIndex = Math.max(
+      canonical?.colors?.length || 0,
+      canonical?.colorNames?.length || 0,
+      canonicalImages.length,
+      canonical?.variants?.length || 0
+    ) - 1;
+    const rawColorIndex = item.colorIndex !== undefined && item.colorIndex !== null && item.colorIndex !== ''
+      ? Number(item.colorIndex)
+      : 0;
+    const parsedColorIndex = Number.isInteger(rawColorIndex) && rawColorIndex >= 0 ? rawColorIndex : 0;
+    const verifiedColorIndex = canonical && maxVariantIndex >= 0
+      ? (parsedColorIndex <= maxVariantIndex ? parsedColorIndex : 0)
+      : parsedColorIndex;
+    const verifiedColor = canonical
+      ? (
+        canonical.colorNames?.[verifiedColorIndex] ||
+        canonical.variants?.[verifiedColorIndex]?.colorName ||
+        canonical.variants?.[verifiedColorIndex]?.name ||
+        (typeof item.color === 'string' ? item.color.trim().slice(0, 80) : '')
+      )
+      : (typeof item.color === 'string' ? item.color.trim().slice(0, 80) : '');
+    const clientImage = typeof item.variantImage === 'string' ? item.variantImage.trim() : '';
+    const canonicalVariantImage =
+      canonicalImages[verifiedColorIndex] ||
+      canonical?.variants?.[verifiedColorIndex]?.image ||
+      '';
+    const verifiedVariantImage =
+      canonicalVariantImage ||
+      (clientImage && allowedImages.includes(clientImage) ? clientImage : '') ||
+      canonical?.image ||
+      (!canonical && clientImage.startsWith('/') && !clientImage.startsWith('//') ? clientImage : '');
+
     formattedItems.push({
       productId: pid || 'item',
       name: canonical?.name || item.name || 'Handcrafted Bedsheet',
       price: verifiedPrice,
       quantity: verifiedQty,
       size: typeof item.size === 'string' ? item.size : 'Standard',
-      colorIndex: Number(item.colorIndex ?? 0),
-      variantImage: typeof item.variantImage === 'string' ? item.variantImage : (canonical?.image || ''),
+      colorIndex: verifiedColorIndex,
+      color: verifiedColor,
+      variantImage: verifiedVariantImage,
       lineTotal,
     });
   }

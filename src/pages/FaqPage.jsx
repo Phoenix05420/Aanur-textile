@@ -10,7 +10,7 @@ export function FaqPage() {
     ],
     [
       'How long does delivery take?',
-      'Doorstep delivery takes 7 to 14 days across India. All bedsheets are packed and shipped factory-direct from our workshop in Nathakadaiyur.',
+      'Doorstep delivery takes 7 to 14 days across Tamil Nadu. All bedsheets are packed and shipped factory-direct from our workshop in Nathakadaiyur.',
     ],
     [
       'What bedsheet designs and sizes are available?',

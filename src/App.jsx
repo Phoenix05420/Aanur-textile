@@ -533,7 +533,7 @@ function App() {
     <div className="site-shell">
       {/* Announcement Bar */}
       <div className="announcement">
-        <span>Doorstep delivery across India in 7 to 14 days · Factory direct from Aanur Textile</span>
+        <span>Doorstep delivery across Tamil Nadu in 7 to 14 days · Factory direct from Aanur Textile</span>
         <a
           href="/shop"
           onClick={(event) => {
@@ -912,7 +912,7 @@ function App() {
             }}
           >
             <Icon name="truck" size={13} />
-            Doorstep delivery across India in {store.deliveryTime}
+            Doorstep delivery across Tamil Nadu in {store.deliveryTime}
           </small>
         </div>
       </aside>

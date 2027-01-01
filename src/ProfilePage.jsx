@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { store } from './data.js';
 import { money } from './utils/format.js';
 import { saved, authStorage, ordersStorage, STORAGE_KEYS } from './utils/storage.js';
+import { getVariantImage } from './utils/product.js';
 import { Icon } from './components/common/Icon.jsx';
 
 export default function ProfilePage({
@@ -229,11 +230,24 @@ export default function ProfilePage({
       sizes: [item.size || 'Standard'],
       colors: [],
     };
+    const hasExplicitColorIndex = item.colorIndex !== undefined && item.colorIndex !== null && item.colorIndex !== '';
+    const parsedColorIndex = hasExplicitColorIndex ? Number(item.colorIndex) : NaN;
+    const matchedByName =
+      !Number.isInteger(parsedColorIndex) && item.color && Array.isArray(productToBuy.colorNames)
+        ? productToBuy.colorNames.findIndex((c) => c.toLowerCase() === String(item.color).toLowerCase())
+        : -1;
+    const colorIndex =
+      Number.isInteger(parsedColorIndex) && parsedColorIndex >= 0
+        ? parsedColorIndex
+        : matchedByName >= 0
+          ? matchedByName
+          : 0;
 
     if (onAdd) {
       onAdd(productToBuy, 1, {
-        colorIndex: 0,
-        variantImage: item.image,
+        size: item.size || productToBuy.sizes?.[0] || 'Standard',
+        colorIndex,
+        variantImage: item.image || getVariantImage(productToBuy, colorIndex),
       });
     }
     if (setToast) setToast(`Added "${item.name}" back to your bag!`);
@@ -559,7 +573,7 @@ export default function ProfilePage({
                 <div>
                   <span className="eyebrow">YOUR FACTORY DISPATCHES</span>
                   <h2>My Orders</h2>
-                  <p>Track progress from loom weaving to doorstep delivery across India.</p>
+                  <p>Track progress from loom weaving to doorstep delivery across Tamil Nadu.</p>
                 </div>
                 <button type="button" className="button button-outline" onClick={() => navigate('/shop')}>
                   <span>Shop New Arrivals</span>
@@ -717,7 +731,7 @@ export default function ProfilePage({
                 <div>
                   <strong>Factory-Direct Delivery Coverage (7 to 14 Days)</strong>
                   <p>
-                    All saved addresses in Kangayam, Tiruppur, Coimbatore, and across India are serviced directly from our
+                    All saved addresses across Tamil Nadu are serviced directly from our
                     Nathakadaiyur workshop with Cash on Delivery and pre-paid options.
                   </p>
                 </div>
@@ -728,7 +742,7 @@ export default function ProfilePage({
                 <div className="empty-state">
                   <Icon name="pin" size={32} />
                   <h3>No delivery addresses saved yet</h3>
-                  <p>Add your home or workplace delivery address for fast doorstep delivery across India.</p>
+                  <p>Add your home or workplace delivery address for fast doorstep delivery across Tamil Nadu.</p>
                   <button
                     type="button"
                     className="button button-dark"
