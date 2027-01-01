@@ -68,7 +68,7 @@ export function CartPage({ cart, setCart, onAdd, navigate, products = [], coupon
                 <Icon name="truck" />
               </div>
               <div>
-                <strong>Doorstep delivery in 7 to 14 days across India.</strong>
+                <strong>Doorstep delivery in 7 to 14 days across Tamil Nadu.</strong>
                 <small>Factory-direct shipment from Aanur Textile, Nathakadaiyur.</small>
               </div>
             </div>

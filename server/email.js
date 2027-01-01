@@ -221,16 +221,19 @@ export async function sendOrderCustomerEmail(order, confirmUrl) {
   const safePaymentMethod = escapeHtml(order.paymentMethod || 'Cash on Delivery (COD)');
   const safeCoupon = escapeHtml(order.couponCode || 'BESTOFFER');
 
-  const itemsHtml = (order.items || []).map((item) => `
+  const itemsHtml = (order.items || []).map((item) => {
+    const colorLabel = item.color ? ` · Color: ${escapeHtml(item.color)}` : '';
+    return `
     <tr style="border-bottom: 1px solid #eaeaea;">
       <td style="padding: 12px 8px; font-weight: 500; color: #222;">
         ${escapeHtml(item.name)}
-        <div style="font-size: 12px; color: #777;">Size: ${escapeHtml(item.size || 'Standard')} · Qty: ${Number(item.quantity || 1)}</div>
+        <div style="font-size: 12px; color: #777;">Size: ${escapeHtml(item.size || 'Standard')}${colorLabel} · Qty: ${Number(item.quantity || 1)}</div>
       </td>
       <td style="padding: 12px 8px; text-align: center; color: #555;">${Number(item.quantity || 1)}</td>
       <td style="padding: 12px 8px; text-align: right; font-weight: 600; color: #222;">₹${(Number(item.price || 0) * Number(item.quantity || 1)).toLocaleString('en-IN')}</td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -271,7 +274,7 @@ export async function sendOrderCustomerEmail(order, confirmUrl) {
           <!-- Delivery Highlight Card -->
           <div style="background-color: #f4f6f1; border-left: 4px solid #4a6741; padding: 16px; border-radius: 6px; margin-bottom: 24px;">
             <div style="font-weight: 700; font-size: 15px; color: #2c4226;">Estimated Doorstep Delivery: 7 to 14 days</div>
-            <div style="font-size: 13px; color: #555; margin-top: 4px;">Free factory-direct delivery across India. Carefully inspected before dispatch.</div>
+            <div style="font-size: 13px; color: #555; margin-top: 4px;">Free factory-direct delivery across Tamil Nadu. Carefully inspected before dispatch.</div>
           </div>
 
           <!-- Order Summary Details -->
@@ -372,9 +375,12 @@ export async function sendOrderOwnerEmail(order, updateType = 'new') {
     bannerColor = '#2c4226';
   }
 
-  const itemsList = (order.items || []).map((i) => `
-    <li><strong>${escapeHtml(i.name)}</strong> (Size: ${escapeHtml(i.size || 'Standard')}, Qty: ${Number(i.quantity || 1)}) — ₹${(Number(i.price || 0) * Number(i.quantity || 1)).toLocaleString('en-IN')}</li>
-  `).join('');
+  const itemsList = (order.items || []).map((i) => {
+    const colorLabel = i.color ? `, Color: ${escapeHtml(i.color)}` : '';
+    return `
+    <li><strong>${escapeHtml(i.name)}</strong> (Size: ${escapeHtml(i.size || 'Standard')}${colorLabel}, Qty: ${Number(i.quantity || 1)}) — ₹${(Number(i.price || 0) * Number(i.quantity || 1)).toLocaleString('en-IN')}</li>
+  `;
+  }).join('');
 
   const htmlContent = `
     <!DOCTYPE html>

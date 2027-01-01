@@ -618,7 +618,7 @@ export default function AdminPage({
                     <span className="health-dot is-good" />
                     <div>
                       <strong>Nathakadaiyur Handloom Workshop</strong>
-                      <p>Dispatching factory direct within 7 to 14 days nationwide.</p>
+                      <p>Dispatching factory direct within 7 to 14 days across Tamil Nadu.</p>
                     </div>
                   </div>
                   <div className="health-item">

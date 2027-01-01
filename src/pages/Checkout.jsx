@@ -4,6 +4,7 @@ import { apiUrl } from '../api.js';
 import { money } from '../utils/format.js';
 import { calculateDiscount } from '../utils/coupons.js';
 import { ordersStorage } from '../utils/storage.js';
+import { getVariantImage } from '../utils/product.js';
 import { Icon } from '../components/common/Icon.jsx';
 
 export function Checkout({
@@ -36,8 +37,8 @@ export function Checkout({
   const [placedItems, setPlacedItems] = useState([]);
   const [placedTotal, setPlacedTotal] = useState(0);
 
-  const items = Object.values(cart)
-    .map((entry) => ({ ...entry, product: products.find((item) => item.id === entry.productId) }))
+  const items = Object.entries(cart)
+    .map(([cartKey, entry]) => ({ ...entry, cartKey, product: products.find((item) => item.id === entry.productId) }))
     .filter((entry) => entry.product);
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
@@ -69,15 +70,23 @@ export function Checkout({
         paymentMethod: 'Cash on Delivery',
         courier: 'Aanur Factory Direct Express',
         trackingNumber: `AANUR-${generatedRef}`,
-        items: items.map((i) => ({
-          id: i.product.id,
-          name: i.product.name,
-          size: i.size || i.product.sizes?.[0] || 'Standard',
-          color: i.color || 'Artisan Weave',
-          image: i.variantImage || i.product.image,
-          price: i.product.price,
-          quantity: i.quantity,
-        })),
+        items: items.map((i) => {
+          const rawColorIndex = i.colorIndex !== undefined && i.colorIndex !== null && i.colorIndex !== ''
+            ? Number(i.colorIndex)
+            : 0;
+          const colorIndex = Number.isInteger(rawColorIndex) && rawColorIndex >= 0 ? rawColorIndex : 0;
+          const colorName = i.product.colorNames?.[colorIndex] || i.color || 'Artisan Weave';
+          return {
+            id: i.product.id,
+            name: i.product.name,
+            size: i.size || i.product.sizes?.[0] || 'Standard',
+            colorIndex,
+            color: colorName,
+            image: i.variantImage || getVariantImage(i.product, colorIndex),
+            price: i.product.price,
+            quantity: i.quantity,
+          };
+        }),
       };
       ordersStorage.saveOrder(newOrder);
       setStep(4);
@@ -97,13 +106,23 @@ export function Checkout({
           discount,
           couponCode: coupon?.code || '',
           total,
-          items: items.map((i) => ({
-            id: i.product.id,
-            name: i.product.name,
-            price: i.product.price,
-            quantity: i.quantity,
-            size: i.size || i.product.sizes?.[0] || 'Standard',
-          })),
+          items: items.map((i) => {
+            const rawColorIndex = i.colorIndex !== undefined && i.colorIndex !== null && i.colorIndex !== ''
+              ? Number(i.colorIndex)
+              : 0;
+            const colorIndex = Number.isInteger(rawColorIndex) && rawColorIndex >= 0 ? rawColorIndex : 0;
+            const colorName = i.product.colorNames?.[colorIndex] || i.color || '';
+            return {
+              id: i.product.id,
+              name: i.product.name,
+              price: i.product.price,
+              quantity: i.quantity,
+              size: i.size || i.product.sizes?.[0] || 'Standard',
+              colorIndex,
+              color: colorName,
+              variantImage: i.variantImage || getVariantImage(i.product, colorIndex),
+            };
+          }),
           paymentMethod: 'Cash on Delivery',
         }),
       }).catch((err) => {
@@ -147,7 +166,7 @@ export function Checkout({
             </div>
             <div>
               <strong>Estimated Delivery: 7 to 14 days</strong>
-              <small>Doorstep delivery across India directly from Aanur Textile.</small>
+              <small>Doorstep delivery across Tamil Nadu directly from Aanur Textile.</small>
             </div>
           </div>
           <div style={{ margin: '1.2rem 0', color: 'var(--text-muted, #666)', fontSize: '0.92rem' }}>
@@ -279,7 +298,7 @@ export function Checkout({
                     <div>
                       <strong>Standard Factory Delivery — 7 to 14 days</strong>
                       <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted, #666)', fontSize: '0.9rem' }}>
-                        Free doorstep delivery across India. Carefully inspected and packaged at Aanur Textile.
+                        Free doorstep delivery across Tamil Nadu. Carefully inspected and packaged at Aanur Textile.
                       </p>
                     </div>
                   </div>
@@ -331,16 +350,28 @@ export function Checkout({
             </form>
             <aside className="checkout-summary">
               <h2>Your order</h2>
-              {displayItems.map(({ product: item, quantity, cartKey }) => (
-                <div className="checkout-item" key={cartKey || item.id}>
-                  <img src={item.image} alt="" />
-                  <span>
-                    {item.name}
-                    <small>Qty {quantity}</small>
-                  </span>
-                  <strong>{money(item.price * quantity)}</strong>
-                </div>
-              ))}
+              {displayItems.map(({ product: item, quantity, cartKey, size, colorIndex, variantImage, color }) => {
+                const rawColorIndex = colorIndex !== undefined && colorIndex !== null && colorIndex !== ''
+                  ? Number(colorIndex)
+                  : 0;
+                const resolvedColorIndex = Number.isInteger(rawColorIndex) && rawColorIndex >= 0 ? rawColorIndex : 0;
+                const resolvedImage = variantImage || getVariantImage(item, resolvedColorIndex);
+                const colorName = item.colorNames?.[resolvedColorIndex] || color || '';
+                const sizeLabel = size || item.sizes?.[0] || 'Standard';
+                return (
+                  <div className="checkout-item" key={cartKey || item.id}>
+                    <img src={resolvedImage} alt={`${item.name}${colorName ? ` - ${colorName}` : ''}`} />
+                    <span>
+                      {item.name}
+                      <small>
+                        {sizeLabel}
+                        {colorName ? ` · ${colorName}` : ''} · Qty {quantity}
+                      </small>
+                    </span>
+                    <strong>{money(item.price * quantity)}</strong>
+                  </div>
+                );
+              })}
               <div className="checkout-summary-total">
                 <span>Product subtotal</span>
                 <strong>{money(step === 4 ? displayTotal : subtotal)}</strong>
@@ -368,7 +399,7 @@ export function Checkout({
             </aside>
           </div>
           <div className="checkout-trust-bottom">
-            <Icon name="truck" size={16} /> Doorstep delivery in 7 to 14 days across India
+            <Icon name="truck" size={16} /> Doorstep delivery in 7 to 14 days across Tamil Nadu
           </div>
         </>
       )}
